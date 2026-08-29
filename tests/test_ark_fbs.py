@@ -258,23 +258,67 @@ def test_deeply_nested_json_is_rejected():
 
 # --- fork-specific table conventions ----------------------------------------
 
-MAPDATA_FBS = (
-    "namespace t; table hg__internal__MapData {{ column_size:{t}; row_size:{t}; map_data:[ushort]; }} "
-    "table A {{ m:hg__internal__MapData; }} root_type A;"
+
+def mapdata_fbs(size_type="int", elem_type="ushort"):
+    return (
+        f"namespace t; table hg__internal__MapData {{ column_size:{size_type}; "
+        f"row_size:{size_type}; map_data:[{elem_type}]; }} "
+        "table A { m:hg__internal__MapData; } root_type A;"
+    )
+
+
+# Field names, order and element type as declared by
+# OpenArknightsFBS/FBS/prts___levels.fbs (the game's C# `short[]`).
+REAL_MAPDATA_FBS = (
+    "namespace t; table hg__internal__MapData { row_size:int; column_size:int; matrix_data:[short]; } "
+    "table A { m:hg__internal__MapData; } root_type A;"
 )
 
+INT_TYPES = ["byte", "ubyte", "short", "ushort", "int", "uint", "long", "ulong"]
+INT_EXTREMES = {
+    "byte": (-128, 127),
+    "ubyte": (0, 255),
+    "short": (-32768, 32767),
+    "ushort": (0, 65535),
+    "int": (-(2**31), 2**31 - 1),
+    "uint": (0, 2**32 - 1),
+    "long": (-(2**63), 2**63 - 1),
+    "ulong": (0, 2**64 - 1),
+}
 
-@pytest.mark.parametrize("int_type", ["int", "ushort", "long"])
-def test_mapdata_renders_matrix(int_type):
-    s = ark_fbs.Schema.from_fbs_text(MAPDATA_FBS.format(t=int_type))
+
+@pytest.mark.parametrize("elem_type", INT_TYPES)
+@pytest.mark.parametrize("size_type", ["int", "ushort", "long"])
+def test_mapdata_renders_matrix(size_type, elem_type):
+    s = ark_fbs.Schema.from_fbs_text(mapdata_fbs(size_type, elem_type))
     b = s.json_to_binary(
         '{"m":{"column_size":2,"row_size":3,"map_data":[1,2,3,4,5,6]}}'
     )
     assert json.loads(s.binary_to_json(b)) == {"m": [[1, 2, 3], [4, 5, 6]]}
 
 
+def test_mapdata_accepts_real_prts_levels_schema():
+    # Regression: 0.2.0 only accepted `[ushort]` and rejected every real level
+    # file with "map_data must be a [ushort] vector".
+    s = ark_fbs.Schema.from_fbs_text(REAL_MAPDATA_FBS)
+    b = s.json_to_binary(
+        '{"m":{"row_size":2,"column_size":3,"matrix_data":[1,2,3,4,5,6]}}'
+    )
+    assert json.loads(s.binary_to_json(b)) == {"m": [[1, 2, 3], [4, 5, 6]]}
+
+
+@pytest.mark.parametrize("elem_type", INT_TYPES)
+def test_mapdata_elements_use_schema_width_and_sign(elem_type):
+    lo, hi = INT_EXTREMES[elem_type]
+    s = ark_fbs.Schema.from_fbs_text(mapdata_fbs("int", elem_type))
+    b = s.json_to_binary(
+        f'{{"m":{{"column_size":2,"row_size":2,"map_data":[{lo},{hi},0,1]}}}}'
+    )
+    assert json.loads(s.binary_to_json(b)) == {"m": [[lo, hi], [0, 1]]}
+
+
 def test_mapdata_inconsistent_sizes_raise():
-    s = ark_fbs.Schema.from_fbs_text(MAPDATA_FBS.format(t="int"))
+    s = ark_fbs.Schema.from_fbs_text(mapdata_fbs())
     with pytest.raises(ark_fbs.VerifyError, match="map_data"):
         s.binary_to_json(s.json_to_binary('{"m":{"column_size":2,"row_size":2}}'))
     with pytest.raises(ark_fbs.VerifyError, match="map_data"):
@@ -298,13 +342,23 @@ def test_mapdata_wrong_field_types_raise():
         s.binary_to_json(
             s.json_to_binary('{"m":{"column_size":"x","row_size":1,"map_data":[1]}}')
         )
+
+
+@pytest.mark.parametrize(
+    ("map_data_decl", "map_data_json"),
+    [("[float]", "[1.0]"), ("[string]", '["1"]'), ("int", "1")],
+)
+def test_mapdata_non_integer_map_data_raises(map_data_decl, map_data_json):
     s = ark_fbs.Schema.from_fbs_text(
-        "namespace t; table hg__internal__MapData { column_size:int; row_size:int; map_data:[int]; } "
+        "namespace t; table hg__internal__MapData { column_size:int; row_size:int; "
+        f"map_data:{map_data_decl}; }} "
         "table A { m:hg__internal__MapData; } root_type A;"
     )
-    with pytest.raises(ark_fbs.VerifyError, match=r"\[ushort\]"):
+    with pytest.raises(ark_fbs.VerifyError, match="vector of integers"):
         s.binary_to_json(
-            s.json_to_binary('{"m":{"column_size":1,"row_size":1,"map_data":[1]}}')
+            s.json_to_binary(
+                f'{{"m":{{"column_size":1,"row_size":1,"map_data":{map_data_json}}}}}'
+            )
         )
 
 
