@@ -28,7 +28,7 @@ if(ARK_FBS_VENDOR_FLATBUFFERS)
   if(NOT _fb_src OR NOT EXISTS "${_fb_src}/CMakeLists.txt")
     message(FATAL_ERROR
       "Could not find flatbuffers sources.\n"
-      "Set FLATBUFFERS_IDL_FLATBUFFERS_SOURCE_DIR or add third_party/flatbuffers submodule.")
+      "Set ARK_FBS_FLATBUFFERS_SOURCE_DIR or add third_party/flatbuffers submodule.")
   endif()
 
   set(FLATBUFFERS_BUILD_FLATLIB ON CACHE BOOL "" FORCE)
@@ -38,17 +38,17 @@ if(ARK_FBS_VENDOR_FLATBUFFERS)
   set(FLATBUFFERS_INSTALL OFF CACHE BOOL "" FORCE)
   add_subdirectory("${_fb_src}" flatbuffers-build)
 
-  # Relax flatbuffers' strict warnings and ensure PIC for linking into our shared module.
-  # Use an interface library so our flags are applied after ProjectConfig (last wins).
-  add_library(flatbuffers_warning_relax INTERFACE)
-  target_compile_options(flatbuffers_warning_relax INTERFACE
-    # Required when linking flatbuffers static lib into _ark_fbs .so
+  # The static flatbuffers lib is linked into our shared module, so it must be
+  # built position-independent. Use an interface library so the flag is applied
+  # after flatbuffers' own ProjectConfig (last wins).
+  add_library(ark_fbs_flatbuffers_pic INTERFACE)
+  target_compile_options(ark_fbs_flatbuffers_pic INTERFACE
     $<$<OR:$<CXX_COMPILER_ID:GNU>,$<CXX_COMPILER_ID:Clang>,$<CXX_COMPILER_ID:AppleClang>>:-fPIC>
   )
   if(TARGET flatbuffers)
-    target_link_libraries(flatbuffers PRIVATE flatbuffers_warning_relax)
+    target_link_libraries(flatbuffers PRIVATE ark_fbs_flatbuffers_pic)
   elseif(TARGET flatbuffers::flatbuffers)
-    target_link_libraries(flatbuffers::flatbuffers PRIVATE flatbuffers_warning_relax)
+    target_link_libraries(flatbuffers::flatbuffers PRIVATE ark_fbs_flatbuffers_pic)
   endif()
 
   # Provide mandatory nlohmann/json header for our fork's idl_gen_text.cpp.
