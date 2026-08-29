@@ -49,43 +49,45 @@ jobs:
             runs_on: windows-latest
             artifact_name: windows
             cibw_archs_windows: "AMD64 x86"
+            cibw_archs_linux: ""
             cibw_skip: ""
-            setup_qemu: false
           - name: windows-11-arm
             runs_on: windows-11-arm
             artifact_name: windows-arm64
             cibw_archs_windows: "ARM64"
+            cibw_archs_linux: ""
             cibw_skip: ""
-            setup_qemu: false
           - name: macos-latest
             runs_on: macos-latest
             artifact_name: macos-latest
             cibw_archs_windows: ""
+            cibw_archs_linux: ""
             cibw_skip: ""
-            setup_qemu: false
           - name: ubuntu-latest
             runs_on: ubuntu-latest
-            artifact_name: manylinux
+            artifact_name: manylinux-x86
             cibw_archs_windows: ""
+            cibw_archs_linux: "x86_64 i686"
             cibw_skip: "*-musllinux*"
-            setup_qemu: true
+          # Native arm64 runner (free for public repos) instead of QEMU emulation.
+          - name: ubuntu-24.04-arm
+            runs_on: ubuntu-24.04-arm
+            artifact_name: manylinux-aarch64
+            cibw_archs_windows: ""
+            cibw_archs_linux: "aarch64"
+            cibw_skip: "*-musllinux*"
 
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Set up QEMU
-        if: ${{ matrix.setup_qemu }}
-        uses: docker/setup-qemu-action@v4
-        with:
-          platforms: all
-
       - name: Build wheels
         uses: pypa/cibuildwheel@v4.0.0
         env:
           CIBW_TEST_SKIP: "*"
           CIBW_ARCHS_WINDOWS: ${{ matrix.cibw_archs_windows }}
+          CIBW_ARCHS_LINUX: ${{ matrix.cibw_archs_linux }}
           CIBW_SKIP: ${{ matrix.cibw_skip }}
 
       - uses: actions/upload-artifact@v7

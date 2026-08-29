@@ -31,7 +31,7 @@ wheel.packages = ["src/ark_fbs"]
 ARK_FBS_VENDOR_FLATBUFFERS = "ON"
 
 [tool.cibuildwheel.linux]
-archs = ["x86_64", "i686"]
+archs = ["x86_64", "i686", "aarch64"]
 
 [tool.cibuildwheel.macos]
 archs = ["x86_64", "arm64"]
